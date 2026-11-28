@@ -116,3 +116,4 @@ finally:
     stdout.close()
     passed = sum(ok for ok, _ in results)
     print(f'\n{passed}/{len(results)} checks passed; game output in {out}')
+    sys.exit(0 if results and passed == len(results) else 1)
