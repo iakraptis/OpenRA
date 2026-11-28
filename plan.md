@@ -233,17 +233,37 @@ Approaches: **A** LLM agents playing through tools (OpenRA-RL's existing focus),
 OpenRA-RL's Python side targets A: structured observations and unit commands, a shaped scalar reward, optional
 `trl`/`transformers` for LLM fine-tuning; no Gymnasium spaces, tensors or action masks.
 
-5a. Engine bridge (shared by A and B)
-- [ ] Merge the rest of `yxc20089/OpenRA@9b271c1` (RL bridge, gRPC, `Launch.Bots`, `Launch.MultiSession`) onto
-      `headless-rl`. Conflicts: `SpriteLoader.cs`, `ScreenShaker.cs`, `.sln` → `.slnx`.
-- [ ] Where the RL code lives: their layout (`OpenRA.Mods.Common`) keeps merges easy; a separate `OpenRA.Mods.RL`
-      keeps gRPC / ASP.NET Core out of the mods' release packages. **Must not change the mods' release builds**:
-      measure the package difference before deciding.
-- [ ] **Step mode**: the world advances exactly N ticks per agent request and then waits (synchronous environment).
-- [ ] **Fast reset**: restart a map inside the running process in well under a second (OpenPW start-up is ~7 s);
-      start from their `RLSessionManager` (shared `ModData`).
-- [ ] Validate on stock RA: their `pytest tests/`, `examples/scripted_bot.py`, `FastAdvance` speed. Windows
-      `launch-rl.cmd`.
+5a. Engine bridge (shared by A and B). **Part 1 done 2026-11-28 on branch `rl-bridge`** (not pushed)
+- [x] Merged `yxc20089/OpenRA@9b271c1` (`54d227bfa9`). Eight conflicts (our headless work overlapped theirs); ours kept
+      where both did the same thing.
+- [x] **Release unchanged.** In `OpenRA.Mods.Common` their gRPC code made `OpenRA.exe` itself need ASP.NET Core. Now:
+  - `OpenRA.Mods.RL` holds the bridge (ExternalBotBridge, ActionHandler, ObservationSerializer, RLBridgeService,
+    RLSessionManager, the proto) and its packages;
+  - `OpenRA.RL.exe` (`OpenRA.Launcher.RL`) = `OpenRA.exe` + ASP.NET Core, adding the bridge to the chosen mod with
+    `Engine.ExtraAssemblies` / `ExtraRules` / `ExtraFluent` (opt-in manifest additions); the bot is
+    `common|rules/rl-bot.yaml` + `common|fluent/rl.ftl`, which no mod lists;
+  - both RL projects opt out of publishing. Checked: a release publish (packaging's `dotnet publish`, OpenPW's
+    settings) from a clean checkout has the same 232 files as `headless-rl`; `OpenRA.exe` needs only
+    `Microsoft.NETCore.App`.
+- [x] Their missing-asset tolerance only with `Launch.AllowMissingAssets=true` on the Null platform. (It had been tied
+      to the Null platform; its render-error swallowing and dummy sprites applied to windowed games too.)
+- [x] Reverted: ASP.NET Core in `OpenRA.Launcher`, the wider `DefaultPlatform` fallback, `[ThreadStatic]` in `Sync`
+      (needed for multi-session later), replay controls after a desync. Dropped their `CLAUDE.md`, `synchash_dump.csx`.
+- [x] Fixed in their code (`9622d968e5`): the pause race (a late networked pause re-paused the game after the agent
+      connected; every FastAdvance hung) and the server's tick scale overwriting FastAdvance (it ran at ~30 ticks/s).
+- [x] Style: full `-warnaserror` rebuild clean.
+- [x] **End to end** (`tools/rl_smoke.py`, OpenRA-RL's own `BridgeClient` from `.venv`): stock RA headless, no RA content
+      (`AllowMissingAssets`), RL agent vs normal AI: deploy, build + place power plant and barracks, train 3 riflemen,
+      FastAdvance 3,000 ticks at ~4,100 ticks/s. 9/9. OpenPW's 15 test maps still pass with `OpenRA.exe`.
+- Not done: their `pytest tests/` and `examples/scripted_bot.py` (their HTTP server starts `OpenRA.dll`; it needs
+  pointing at `OpenRA.RL.dll`); `launch-rl.cmd`; multi-session mode.
+
+Part 2 (next):
+- [ ] **Step mode**: between requests the game still runs at normal speed (~25 ticks/s); for training it must advance
+      exactly N ticks per request and then wait (synchronous environment), deterministic with `Launch.Seed`.
+- [ ] **Fast reset**: restart the map in the running process in well under a second (OpenPW start-up is ~7 s); start
+      from their `RLSessionManager` (shared `ModData`).
+- [ ] Their Python test suite and `scripted_bot.py` against `OpenRA.RL.exe`.
 
 5b. Each mod's own mechanics
 - [ ] Trait interfaces `IRLObservationContributor` / `IRLActionHandler`; a generic `extra` field in the proto.
