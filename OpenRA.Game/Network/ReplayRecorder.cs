@@ -117,7 +117,8 @@ namespace OpenRA.Network
 				return;
 			disposed = true;
 
-			Log.Write("debug", $"ReplayRecorder: Dispose (savedFile={savedFilePath ?? "NONE"}, preStartBuffer={(preStartBuffer != null ? "still in memory!" : "flushed")}, receives={receiveCount})");
+			var bufferState = preStartBuffer != null ? "still in memory!" : "flushed";
+			Log.Write("debug", $"ReplayRecorder: Dispose (savedFile={savedFilePath ?? "NONE"}, preStartBuffer={bufferState}, receives={receiveCount})");
 
 			if (Metadata != null)
 			{

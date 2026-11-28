@@ -9,10 +9,9 @@
  */
 #endregion
 
-using System;
 using System.IO;
-using System.Numerics;
 using System.Linq;
+using System.Numerics;
 using OpenRA.FileSystem;
 using OpenRA.Primitives;
 

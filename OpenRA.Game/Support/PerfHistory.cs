@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Threading;
 using OpenRA.Primitives;
 
 namespace OpenRA.Support
@@ -30,7 +31,7 @@ namespace OpenRA.Support
 		];
 
 		static int nextColor;
-		static readonly object SyncRoot = new();
+		static readonly Lock SyncRoot = new();
 
 		public static Cache<string, PerfItem> Items = new(
 			s =>

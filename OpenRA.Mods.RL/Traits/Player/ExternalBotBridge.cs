@@ -55,6 +55,9 @@ namespace OpenRA.Mods.Common.Traits
 
 	public sealed class ExternalBotBridge : ITick, IBot, INotifyCreated
 	{
+		// Full refresh of the cached actor lists every Nth interrupt check (see cachedMobileActors).
+		const int FullRefreshEveryNChecks = 4;
+
 		/// <summary>
 		/// Thread-safe session registry. In multi-session mode, multiple bridges
 		/// coexist in one process, each identified by its session/episode ID.
@@ -78,15 +81,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		static WebApplication grpcApp;
 		static bool grpcServerStarted;
-		static readonly object GrpcLock = new();
+		static readonly Lock GrpcLock = new();
 
 		public volatile bool IsEnabled;
 
 		readonly ExternalBotBridgeInfo info;
 		readonly World world;
 		readonly Queue<Order> orders = new();
-		readonly string episodeId;
-
 		Player player;
 		ObservationSerializer observationSerializer;
 		ActionHandler actionHandler;
@@ -128,34 +129,33 @@ namespace OpenRA.Mods.Common.Traits
 		volatile int interruptCheckInterval;  // check every N ticks (0 = disabled)
 		int interruptNextCheckTick;           // next tick to run interrupt checks
 		int fastAdvanceStartTick;             // tick when current advance started
-		HashSet<string> enabledInterrupts = new();
+		readonly HashSet<string> enabledInterrupts = [];
 
 		// Previous-state tracking for delta-based interrupt detection
-		readonly HashSet<uint> prevVisibleEnemyIds = new();
-		readonly HashSet<uint> prevOwnUnitIds = new();
-		readonly Dictionary<uint, float> prevUnitHpPct = new();
-		readonly HashSet<uint> prevEnemyBuildingIds = new();
-		readonly HashSet<uint> prevOwnBuildingIds = new();
+		readonly HashSet<uint> prevVisibleEnemyIds = [];
+		readonly HashSet<uint> prevOwnUnitIds = [];
+		readonly Dictionary<uint, float> prevUnitHpPct = [];
+		readonly HashSet<uint> prevEnemyBuildingIds = [];
+		readonly HashSet<uint> prevOwnBuildingIds = [];
 		float prevExploredPct;
 
 		// Reusable collections for CheckInterrupts() (avoid GC pressure)
-		readonly HashSet<uint> curEnemyIds = new();
-		readonly HashSet<uint> curOwnUnitIds = new();
-		readonly Dictionary<uint, float> curOwnUnitHp = new();
-		readonly HashSet<uint> curEnemyBuildingIds = new();
-		readonly HashSet<uint> curOwnBuildingIds = new();
+		readonly HashSet<uint> curEnemyIds = [];
+		readonly HashSet<uint> curOwnUnitIds = [];
+		readonly Dictionary<uint, float> curOwnUnitHp = [];
+		readonly HashSet<uint> curEnemyBuildingIds = [];
+		readonly HashSet<uint> curOwnBuildingIds = [];
 
 		// Track which own units were moving (not idle) for unit_arrived detection
-		readonly HashSet<uint> prevMovingUnitIds = new();
+		readonly HashSet<uint> prevMovingUnitIds = [];
 
 		// Cached actor references: populated once at advance start via SnapshotActors(),
 		// then reused for fast delta checks. Full refresh every 4th check to catch
 		// newly spawned actors (harvesters, produced units). This avoids expensive
 		// ActorsHavingTrait<T>() enumeration on every check across 64 sessions.
-		readonly List<Actor> cachedMobileActors = new();
-		readonly List<Actor> cachedBuildingActors = new();
+		readonly List<Actor> cachedMobileActors = [];
+		readonly List<Actor> cachedBuildingActors = [];
 		int interruptCheckCount;
-		const int FullRefreshEveryNChecks = 4;
 
 		string pendingInterruptReason;
 
@@ -175,7 +175,7 @@ namespace OpenRA.Mods.Common.Traits
 		Player IBot.Player => player;
 
 		/// <summary>Session/episode ID used as the routing key for gRPC calls.</summary>
-		public string SessionId => episodeId;
+		public string SessionId { get; }
 
 		public ExternalBotBridge(ExternalBotBridgeInfo info, ActorInitializer init)
 		{
@@ -185,9 +185,9 @@ namespace OpenRA.Mods.Common.Traits
 			// In multi-session mode, use the pre-assigned session ID so the bridge
 			// registers under the correct ID for gRPC routing from the start.
 			if (MultiSessionMode && !string.IsNullOrEmpty(NextSessionId))
-				episodeId = NextSessionId;
+				SessionId = NextSessionId;
 			else
-				episodeId = Guid.NewGuid().ToString("N")[..12];
+				SessionId = Guid.NewGuid().ToString("N")[..12];
 		}
 
 		void INotifyCreated.Created(Actor self)
@@ -250,11 +250,11 @@ namespace OpenRA.Mods.Common.Traits
 
 			IsEnabled = true;
 			player = p;
-			observationSerializer = new ObservationSerializer(world, player, episodeId);
+			observationSerializer = new ObservationSerializer(world, player, SessionId);
 			actionHandler = new ActionHandler(world, player);
 
 			// Register in the session registry
-			Sessions[episodeId] = this;
+			Sessions[SessionId] = this;
 
 			// Pause game until RL agent connects (gives LLM time to plan)
 			if (MultiSessionMode)
@@ -272,7 +272,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			Log.Write("rl-bridge", "Game paused — waiting for RL agent to connect");
 
-			Log.Write("rl-bridge", $"ExternalBotBridge activated for player {p.InternalName}, session {episodeId}");
+			Log.Write("rl-bridge", $"ExternalBotBridge activated for player {p.InternalName}, session {SessionId}");
 
 			// In single-session (legacy) mode, start gRPC server from here
 			if (!MultiSessionMode)
@@ -297,14 +297,14 @@ namespace OpenRA.Mods.Common.Traits
 		/// </summary>
 		internal void Deactivate()
 		{
-			Sessions.TryRemove(episodeId, out _);
+			Sessions.TryRemove(SessionId, out _);
 			SessionDone.Set();
 			TickRequested.Set(); // Wake tick loop so it can exit
 
 			// Complete any pending FastAdvance so the gRPC call doesn't hang forever
 			pendingAdvanceResult?.TrySetCanceled();
 
-			Log.Write("rl-bridge", $"Session {episodeId} deactivated");
+			Log.Write("rl-bridge", $"Session {SessionId} deactivated");
 		}
 
 		void IBot.QueueOrder(Order order)
@@ -323,7 +323,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (!gameOverHandled && world.IsGameOver)
 			{
 				gameOverHandled = true;
-				Log.Write("rl-bridge", $"Game over detected at tick {world.WorldTick}, session {episodeId}");
+				Log.Write("rl-bridge", $"Game over detected at tick {world.WorldTick}, session {SessionId}");
 
 				// Complete any pending FastAdvance so the gRPC call returns immediately
 				// instead of hanging until the 300s deadline.
@@ -372,7 +372,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (!connectionLostHandled && !world.IsConnectionAlive)
 			{
 				connectionLostHandled = true;
-				Log.Write("rl-bridge", $"Internal connection lost at tick {world.WorldTick}! Session {episodeId}.");
+				Log.Write("rl-bridge", $"Internal connection lost at tick {world.WorldTick}! Session {SessionId}.");
 
 				// Complete any pending FastAdvance so gRPC doesn't hang
 				var connLostTcs = pendingAdvanceResult;
@@ -417,6 +417,7 @@ namespace OpenRA.Mods.Common.Traits
 					if (signal != null)
 					{
 						pendingInterruptReason = signal;
+
 						// Stop advancing — complete on the next Tick check below
 						pendingFastAdvanceTarget = world.WorldTick;
 						Console.Error.WriteLine($"[rl-bridge] Interrupt [{signal}] at tick {world.WorldTick} (started at {fastAdvanceStartTick})");
@@ -425,6 +426,7 @@ namespace OpenRA.Mods.Common.Traits
 				catch (Exception e)
 				{
 					Console.Error.WriteLine($"[rl-bridge] CheckInterrupts ERROR at tick {world.WorldTick}: {e}");
+
 					// Disable further checks to avoid repeated errors
 					interruptCheckInterval = 0;
 				}
@@ -448,12 +450,14 @@ namespace OpenRA.Mods.Common.Traits
 					try
 					{
 						var obs = observationSerializer.Serialize(world.WorldTick);
+
 						// Set interrupt fields
 						if (reason != null)
 						{
 							obs.Interrupted = true;
 							obs.InterruptReason = reason;
 						}
+
 						obs.ActualTicksAdvanced = world.WorldTick - fastAdvanceStartTick;
 
 						// Set explored_percent
@@ -461,7 +465,7 @@ namespace OpenRA.Mods.Common.Traits
 						if (shroud != null)
 						{
 							var totalCells = world.Map.AllCells.Count();
-							var exploredCells = world.Map.AllCells.Count(c => shroud.IsExplored(c));
+							var exploredCells = world.Map.AllCells.Count(shroud.IsExplored);
 							obs.ExploredPercent = totalCells > 0 ? (float)exploredCells / totalCells * 100f : 0f;
 						}
 
@@ -542,6 +546,14 @@ namespace OpenRA.Mods.Common.Traits
 			// which requires the game loop to process it, but Tick() doesn't run while
 			// Paused is true, creating a deadlock for custom maps where loading is slow.
 			world.SetLocalPauseState(false);
+
+			// In single-session mode the pause was a networked PauseGame order, which only takes effect after the order
+			// latency. An agent that connects before then is unpaused locally first, and the late pause order would then
+			// pause the game for good (every FastAdvance waits forever). Follow it with a networked unpause, so the two
+			// orders apply in sequence (and both are in the replay). (Our change; seen with 3 ticks of local latency.)
+			if (!MultiSessionMode)
+				world.SetPauseState(false);
+
 			Log.Write("rl-bridge", "RL agent connected — game unpaused");
 		}
 
@@ -555,7 +567,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (MultiSessionMode)
 			{
-				Log.Write("rl-bridge", $"RL agent disconnected from session {episodeId}");
+				Log.Write("rl-bridge", $"RL agent disconnected from session {SessionId}");
 				Deactivate();
 			}
 			else
@@ -656,10 +668,10 @@ namespace OpenRA.Mods.Common.Traits
 					curEnemyBuildingIds.Add(a.ActorID);
 			}
 
-			float exploredPct = prevExploredPct;
+			var exploredPct = prevExploredPct;
 
 			// On first check of a new advance, just populate prev-state without firing.
-			bool isFirstCheck = prevVisibleEnemyIds.Count == 0 && prevOwnUnitIds.Count == 0;
+			var isFirstCheck = prevVisibleEnemyIds.Count == 0 && prevOwnUnitIds.Count == 0;
 			if (isFirstCheck)
 			{
 				UpdatePrevState(curEnemyIds, curOwnUnitIds, curOwnUnitHp,
@@ -705,14 +717,11 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				foreach (var kvp in prevUnitHpPct)
 				{
-					if (curOwnUnitHp.TryGetValue(kvp.Key, out var currentHp))
+					if (curOwnUnitHp.TryGetValue(kvp.Key, out var currentHp) && kvp.Value - currentHp > 0.05f)
 					{
-						if (kvp.Value - currentHp > 0.05f)
-						{
-							UpdatePrevState(curEnemyIds, curOwnUnitIds, curOwnUnitHp,
-								curEnemyBuildingIds, curOwnBuildingIds, exploredPct);
-							return "under_attack";
-						}
+						UpdatePrevState(curEnemyIds, curOwnUnitIds, curOwnUnitHp,
+							curEnemyBuildingIds, curOwnBuildingIds, exploredPct);
+						return "under_attack";
 					}
 				}
 			}
@@ -774,15 +783,12 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// Priority 5: production_complete (own unit count increased)
-			if (enabledInterrupts.Contains("production_complete"))
+			if (enabledInterrupts.Contains("production_complete") && curOwnUnitIds.Count > prevOwnUnitIds.Count)
 			{
-				if (curOwnUnitIds.Count > prevOwnUnitIds.Count)
-				{
-					UpdatePrevState(curEnemyIds, curOwnUnitIds, curOwnUnitHp,
-						curEnemyBuildingIds, curOwnBuildingIds, exploredPct);
-					UpdateMovingUnits();
-					return "production_complete";
-				}
+				UpdatePrevState(curEnemyIds, curOwnUnitIds, curOwnUnitHp,
+					curEnemyBuildingIds, curOwnBuildingIds, exploredPct);
+				UpdateMovingUnits();
+				return "production_complete";
 			}
 
 			if (enabledInterrupts.Contains("exploration_milestone"))
@@ -845,7 +851,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Fail fast if session is already dead
 			if (SessionDone.IsSet)
 				throw new RpcException(new Status(StatusCode.Aborted,
-					$"Session {episodeId} is no longer active"));
+					$"Session {SessionId} is no longer active"));
 
 			// Connect agent if this is the first call (unpauses game)
 			if (!agentConnected)
@@ -869,7 +875,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (interruptCheckInterval > 0)
 			{
 				SnapshotActors();
-				Console.Error.WriteLine($"[rl-bridge] FastAdvance {n} ticks with interrupt check every {interruptCheckInterval} ticks, {enabledInterrupts.Count} signals, {cachedMobileActors.Count} mobile + {cachedBuildingActors.Count} buildings cached (session {episodeId})");
+
+				// Diagnostic only; kept synchronous as in OpenRA-RL.
+#pragma warning disable CA1849 // Synchronous blocking call in an async method
+				Console.Error.WriteLine($"[rl-bridge] FastAdvance {n} ticks with interrupt check every {interruptCheckInterval} ticks, " +
+					$"{enabledInterrupts.Count} signals, {cachedMobileActors.Count} mobile + {cachedBuildingActors.Count} buildings cached (session {SessionId})");
+#pragma warning restore CA1849
 			}
 
 			// Set up the TCS before queueing — worker will complete it via ITick.Tick.
@@ -899,21 +910,25 @@ namespace OpenRA.Mods.Common.Traits
 				RLSessionManager.SessionState state = null;
 				for (var retry = 0; retry < 50; retry++)
 				{
-					if (RLSessionManager.SessionStates.TryGetValue(episodeId, out state))
+					if (RLSessionManager.SessionStates.TryGetValue(SessionId, out state))
 						break;
+#pragma warning disable CA1849 // OpenRA-RL's short wait for session registration (multi-session only); kept as is
 					Thread.Sleep(100);
+#pragma warning restore CA1849
 				}
 
 				if (state == null)
 					throw new RpcException(new Status(StatusCode.NotFound,
-						$"Session state not found for {episodeId}"));
+						$"Session state not found for {SessionId}"));
 
 				var workItem = RLSessionManager.SubmitWork(state, this);
 				if (workItem == null)
 					throw new RpcException(new Status(StatusCode.ResourceExhausted,
 						"All worker slots busy, retry later"));
 
+#pragma warning disable RCS1261 // CancellationTokenRegistration: synchronous dispose is fine
 				using var reg = ct.Register(() =>
+#pragma warning restore RCS1261
 				{
 					tcs.TrySetCanceled();
 					workItem.Completed.TrySetCanceled();
@@ -928,7 +943,9 @@ namespace OpenRA.Mods.Common.Traits
 				// Legacy single-session mode: delegate to the game thread
 				TickRequested.Set();
 
+#pragma warning disable RCS1261 // CancellationTokenRegistration: synchronous dispose is fine
 				using var reg = ct.Register(() => tcs.TrySetCanceled());
+#pragma warning restore RCS1261
 				return await tcs.Task;
 			}
 		}
@@ -969,7 +986,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			return new RLProto.GameState
 			{
-				EpisodeId = episodeId,
+				EpisodeId = SessionId,
 				Tick = world.WorldTick,
 				Phase = phase,
 				Winner = winner,

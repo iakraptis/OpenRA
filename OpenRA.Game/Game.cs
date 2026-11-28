@@ -449,6 +449,7 @@ namespace OpenRA
 			Log.AddChannel("geoip", "geoip.log");
 			Log.AddChannel("nat", "nat.log");
 			Log.AddChannel("client", "client.log");
+
 			// Opt-in additions to the chosen mod (the RL launcher passes these to add its bridge).
 			ImmutableArray<string> ExtraList(string key) => args.Contains(key)
 				? [.. args.GetValue(key, "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]

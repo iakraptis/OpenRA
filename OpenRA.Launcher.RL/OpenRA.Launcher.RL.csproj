@@ -11,10 +11,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- Not copied: OpenRA.Game.dll is already in bin/, and copying would put its .xml docs into release publishes. -->
-		<ProjectReference Include="..\OpenRA.Game\OpenRA.Game.csproj">
-			<Private>False</Private>
-		</ProjectReference>
+		<!-- A normal reference, as OpenRA.Launcher has: the .NET host finds OpenRA.Game through this exe's deps.json. -->
+		<ProjectReference Include="..\OpenRA.Game\OpenRA.Game.csproj" />
 		<!-- Built alongside (not referenced at runtime: the game loads it from bin/ through Engine.ExtraAssemblies). -->
 		<ProjectReference Include="..\OpenRA.Mods.RL\OpenRA.Mods.RL.csproj">
 			<Private>False</Private>

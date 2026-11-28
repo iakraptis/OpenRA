@@ -65,8 +65,15 @@ namespace OpenRA.Network
 		int sentOrdersFrame = 0;
 		float tickScale = 1f;
 
+		// Set by the RL bridge for its FastAdvance (World.SetTickScale); null otherwise. Kept apart from the server's
+		// value: the server sends every player a tick scale in [1, 1.1] about once a second to keep clients in step,
+		// which would otherwise undo the fast-forward at once. Normal games never set it.
+		float? fastForwardScale;
+
+		float EffectiveTickScale => fastForwardScale ?? tickScale;
+
 		/// <summary>True when game is fast-forwarding (tickScale &lt; 1.0), e.g. during RL advance().</summary>
-		public bool IsFastForwarding => tickScale < 1f;
+		public bool IsFastForwarding => EffectiveTickScale < 1f;
 
 		/// <summary>
 		/// Indicates if the world state of other players or a replay has diverged from the local state.
@@ -181,6 +188,12 @@ namespace OpenRA.Network
 			tickScale = scale;
 		}
 
+		/// <summary>A local fast-forward scale (below 1) that the server's tick scale doesn't override; 1 ends it.</summary>
+		public void SetFastForwardScale(float scale)
+		{
+			fastForwardScale = scale < 1f ? scale : null;
+		}
+
 		public void ReceiveImmediateOrders(int clientId, OrderPacket orders)
 		{
 			foreach (var o in orders.GetOrders(World))
@@ -221,8 +234,9 @@ namespace OpenRA.Network
 				if (World.IsReplay && !IsOutOfSync && NetFrameNumber < ((ReplayConnection)Connection).TickCount)
 					return World.ReplayTimestep;
 
-				if (tickScale != 1f)
-					return Math.Max((int)(tickScale * World.Timestep), 1);
+				var scale = EffectiveTickScale;
+				if (scale != 1f)
+					return Math.Max((int)(scale * World.Timestep), 1);
 
 				return World.Timestep;
 			}

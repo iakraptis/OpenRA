@@ -30,7 +30,6 @@ namespace OpenRA.Mods.Common.Traits
 
 		// Cached trait references for spatial map (resolved lazily)
 		IResourceLayer resourceLayer;
-		BuildingInfluence buildingInfluence;
 		Locomotor locomotor;
 		bool traitsCached;
 
@@ -48,7 +47,6 @@ namespace OpenRA.Mods.Common.Traits
 
 			traitsCached = true;
 			resourceLayer = world.WorldActor.TraitOrDefault<IResourceLayer>();
-			buildingInfluence = world.WorldActor.TraitOrDefault<BuildingInfluence>();
 
 			// Use first available locomotor for passability checks
 			locomotor = world.WorldActor.TraitsImplementing<Locomotor>().FirstOrDefault();
@@ -191,7 +189,6 @@ namespace OpenRA.Mods.Common.Traits
 		void SerializeVisibleEnemies(RLProto.GameObservation obs)
 		{
 			var enemyCount = 0;
-			var visibleCount = 0;
 			var buildingCount = 0;
 			foreach (var actor in world.Actors)
 			{
@@ -207,6 +204,7 @@ namespace OpenRA.Mods.Common.Traits
 				{
 					var isBuilding = actor.Info.HasTraitInfo<BuildingInfo>();
 					if (isBuilding) buildingCount++;
+
 					// Check if visible through shroud/fog
 					if (player.Shroud.IsVisible(actor.CenterPosition))
 					{
@@ -230,6 +228,7 @@ namespace OpenRA.Mods.Common.Traits
 					// Actor may be in a transitional state — skip it
 				}
 			}
+
 			if (obs.Tick % 500 == 0 || obs.Tick < 10)
 				Log.Write("rl-bridge", $"Tick {obs.Tick}: {enemyCount} enemy actors, {buildingCount} buildings, {obs.VisibleEnemyBuildings.Count} visible bldgs");
 		}

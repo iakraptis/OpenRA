@@ -33,9 +33,8 @@ namespace OpenRA.Mods.Common.Traits
 	public static class RLSessionManager
 	{
 		static ModData modData;
-		static readonly object MapCacheLock = new();
-		static readonly object WorldCreateLock = new();
-		static readonly HashSet<string> PreparedMapUids = new();
+		static readonly Lock MapCacheLock = new();
+		static readonly Lock WorldCreateLock = new();
 
 		/// <summary>Cache resolved MapPreview by map name to avoid repeated MapCache enumeration.</summary>
 		static readonly ConcurrentDictionary<string, MapPreview> ResolvedMaps = new();
@@ -254,9 +253,9 @@ namespace OpenRA.Mods.Common.Traits
 			var world = state.World;
 
 			var tickCount = 0;
-			var maxTicks = 10000; // Safety limit
+			const int MaxTicks = 10000; // Safety limit
 
-			while (!world.IsGameOver && !bridge.SessionDone.IsSet && tickCount < maxTicks)
+			while (!world.IsGameOver && !bridge.SessionDone.IsSet && tickCount < MaxTicks)
 			{
 				orderManager.LastTickTime.Value = 0;
 
@@ -277,8 +276,8 @@ namespace OpenRA.Mods.Common.Traits
 					break;
 			}
 
-			if (tickCount >= maxTicks)
-				Log.Write("rl-bridge", $"TickSession: safety limit reached after {maxTicks} ticks!");
+			if (tickCount >= MaxTicks)
+				Log.Write("rl-bridge", $"TickSession: safety limit reached after {MaxTicks} ticks!");
 		}
 
 		/// <summary>
@@ -348,7 +347,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			// 2. Load map from disk (per-session — each needs its own Map instance)
 			var map = mapPreview.ToMap();
-			Log.Write("rl-bridge", $"Session {sessionId}: Map loaded from {mapPreview.Path}, {map.ActorDefinitions.Count()} actor defs");
+			Log.Write("rl-bridge", $"Session {sessionId}: Map loaded from {mapPreview.Path}, {map.ActorDefinitions.Count} actor defs");
 
 			// 3. PrepareMap — must run for every map (sprite sequences are map-specific,
 			//    and randomized scenarios produce unique map UIDs every time).
@@ -451,7 +450,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			var hostClient = new Session.Client
 			{
-				Index = connection_LocalClientId(),
+				Index = LocalClientId(),
 				Name = "RL-Host",
 				State = Session.ClientState.Ready,
 				Faction = "Random",
@@ -500,7 +499,7 @@ namespace OpenRA.Mods.Common.Traits
 						Team = 0,
 						Handicap = 0,
 						State = Session.ClientState.NotReady,
-						BotControllerClientIndex = connection_LocalClientId(),
+						BotControllerClientIndex = LocalClientId(),
 						Color = Color.FromArgb(rng.Next(256), rng.Next(256), rng.Next(256)),
 						PreferredColor = Color.FromArgb(rng.Next(256), rng.Next(256), rng.Next(256)),
 					};
@@ -528,7 +527,7 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		static int connection_LocalClientId() => 1;
+		static int LocalClientId() => 1;
 
 		static void SyncClientToPlayerReference(Session.Client c, PlayerReference pr)
 		{

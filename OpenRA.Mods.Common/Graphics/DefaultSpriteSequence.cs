@@ -479,7 +479,7 @@ namespace OpenRA.Mods.Common.Graphics
 			{
 				var resolved = cache.ResolveSprites(r.Token);
 				if (resolved.Length == 0 && Game.AllowMissingAssets)
-					return Array.Empty<Sprite>();
+					return [];
 
 				if (r.Frames != null)
 					resolved = r.Frames.Select(f => resolved[f]).ToArray();

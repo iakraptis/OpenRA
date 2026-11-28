@@ -158,7 +158,7 @@ namespace OpenRA
 		/// Set the tick speed scale for fast-forward during RL training.
 		/// 1.0 = normal speed, 0.025 = ~40x faster, etc.
 		/// </summary>
-		public void SetTickScale(float scale) { OrderManager.ReceiveTickScale(scale); }
+		public void SetTickScale(float scale) { OrderManager.SetFastForwardScale(scale); }
 
 		readonly Type defaultOrderGeneratorType;
 

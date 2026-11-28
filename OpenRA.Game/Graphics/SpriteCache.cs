@@ -168,9 +168,9 @@ namespace OpenRA.Graphics
 
 			if (missingFiles.TryGetValue(token, out var r))
 			{
-				// In headless mode, missing art assets are expected — return empty sprites
+				// Only with Launch.AllowMissingAssets (from OpenRA-RL): missing art gives empty sprites
 				if (Game.AllowMissingAssets)
-					return Array.Empty<Sprite>();
+					return [];
 
 				throw new FileNotFoundException($"{r.Location}: {r.Filename} not found", r.Filename);
 			}
