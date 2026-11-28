@@ -41,6 +41,15 @@ namespace OpenRA
 		[Desc("Fixed random seed for local games and bot decisions, so a headless game can be repeated exactly " +
 			"(read in Game.Initialize). Unset: random, as before.")]
 		public int? Seed;
+		[Desc("With Game.Platform=Null: tolerate missing game art and sound (RL or CI without converted content; " +
+			"read in Game.Initialize). Off by default.")]
+		public bool AllowMissingAssets;
+
+		[Desc("Add bots to map slots on auto-start. Format: slot:bottype,slot:bottype (e.g. Multi1:normal,Multi0:rl-agent).")]
+		public string Bots;
+
+		[Desc("Start in multi-session RL mode. A single process hosts multiple concurrent game sessions via gRPC.")]
+		public string MultiSession;
 
 		public LaunchArguments(Arguments args)
 		{

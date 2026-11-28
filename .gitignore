@@ -50,3 +50,6 @@ update.log
 
 # IntelliJ files
 .idea
+
+# Python virtual environment for the RL tooling
+/.venv

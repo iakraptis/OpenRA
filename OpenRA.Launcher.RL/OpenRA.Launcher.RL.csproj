@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		OpenRA.RL.exe: the game launcher for RL / external-agent runs. Same as OpenRA.exe, plus the ASP.NET Core runtime
+		that the gRPC bridge (OpenRA.Mods.RL) needs, and the extension arguments that load it into the chosen mod.
+		The normal OpenRA.exe stays free of ASP.NET Core. Never part of a release package.
+	-->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<AssemblyName>OpenRA.RL</AssemblyName>
+		<IsPublishable>false</IsPublishable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- Not copied: OpenRA.Game.dll is already in bin/, and copying would put its .xml docs into release publishes. -->
+		<ProjectReference Include="..\OpenRA.Game\OpenRA.Game.csproj">
+			<Private>False</Private>
+		</ProjectReference>
+		<!-- Built alongside (not referenced at runtime: the game loads it from bin/ through Engine.ExtraAssemblies). -->
+		<ProjectReference Include="..\OpenRA.Mods.RL\OpenRA.Mods.RL.csproj">
+			<Private>False</Private>
+			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+		</ProjectReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+</Project>

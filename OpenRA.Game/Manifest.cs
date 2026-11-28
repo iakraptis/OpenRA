@@ -47,6 +47,14 @@ namespace OpenRA
 		public readonly int VertexBatchSize = 8192;
 	}
 
+	/// <summary>
+	/// Extra assemblies, rules and fluent files for one mod, given on the command line (Engine.ExtraAssemblies,
+	/// Engine.ExtraRules, Engine.ExtraFluent; comma-separated). Used by the RL launcher to add its bridge to any mod
+	/// without the mod's own mod.yaml (and so its release) referencing it.
+	/// </summary>
+	public sealed record ManifestExtension(string ModId, ImmutableArray<string> Assemblies,
+		ImmutableArray<string> Rules, ImmutableArray<string> FluentMessages);
+
 	/// <summary>Describes what is to be loaded in order to run a mod.</summary>
 	public sealed class Manifest
 	{
@@ -87,6 +95,9 @@ namespace OpenRA
 		}.ToFrozenSet();
 
 		public readonly FrozenDictionary<string, MiniYaml> GlobalModData;
+
+		/// <summary>Command-line additions to one mod's manifest; set by Game.Initialize before mods are read.</summary>
+		public static ManifestExtension Extension { get; set; }
 
 		public Manifest(string modId, IReadOnlyPackage package)
 		{
@@ -155,6 +166,15 @@ namespace OpenRA
 
 			if (yaml.TryGetValue("Assemblies", out entry))
 				Assemblies = FieldLoader.GetValue<ImmutableArray<string>>("Assemblies", entry.Value);
+
+			// Opt-in additions to one mod from the command line (Engine.ExtraAssemblies / ExtraRules / ExtraFluent),
+			// e.g. the RL launcher adding its bridge. Nothing changes unless they are given.
+			if (Extension != null && Extension.ModId == Id)
+			{
+				Assemblies = Assemblies.AddRange(Extension.Assemblies);
+				Rules = Rules.AddRange(Extension.Rules);
+				FluentMessages = FluentMessages.AddRange(Extension.FluentMessages);
+			}
 
 			if (yaml.TryGetValue("PackageFormats", out entry))
 				PackageFormats = FieldLoader.GetValue<ImmutableArray<string>>("PackageFormats", entry.Value);

@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Threading;
 using OpenRA.FileFormats;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Common.FileSystem;
@@ -64,10 +65,50 @@ namespace OpenRA.Mods.Common.LoadScreens
 				return;
 			}
 
+			// Multi-session RL mode: single process hosts multiple game sessions via gRPC
+			if (!string.IsNullOrEmpty(Launch.MultiSession))
+			{
+				Console.WriteLine("Starting in multi-session RL mode");
+				var port = 9999;
+				var envPort = Environment.GetEnvironmentVariable("RL_GRPC_PORT");
+				if (!string.IsNullOrEmpty(envPort) && int.TryParse(envPort, out var p))
+					port = p;
+				else if (int.TryParse(Launch.MultiSession, out var lp) && lp > 0)
+					port = lp;
+
+				// The session manager lives in OpenRA.Mods.RL (it needs ASP.NET Core), which only the RL launcher
+				// (OpenRA.RL.exe) adds to the mod, so it is looked up by name rather than referenced.
+				var sessionManager = Game.ModData.ObjectCreator.FindType("RLSessionManager");
+				if (sessionManager == null)
+				{
+					Console.WriteLine("Launch.MultiSession needs the RL launcher (OpenRA.RL.exe), which adds OpenRA.Mods.RL.dll.");
+					Game.Exit();
+					return;
+				}
+
+				sessionManager.GetMethod("Initialize").Invoke(null, [Game.ModData]);
+
+				// Start gRPC server on a background thread (blocks that thread)
+				var grpcThread = new Thread(() => sessionManager.GetMethod("StartGrpcServer").Invoke(null, [port]))
+				{
+					IsBackground = true,
+					Name = "RL-MultiSession-gRPC"
+				};
+				grpcThread.Start();
+
+				Console.WriteLine($"Multi-session gRPC server started on port {port}");
+				Console.WriteLine("Waiting for CreateSession RPCs...");
+
+				// Block the main thread — the gRPC server runs until process exit.
+				// Game.Loop() is not used in multi-session mode.
+				grpcThread.Join();
+				return;
+			}
+
 			// Start a map directly
 			if (!string.IsNullOrEmpty(Launch.Map))
 			{
-				Game.LoadMap(Launch.Map);
+				Game.LoadMap(Launch.Map, Launch.Bots);
 				return;
 			}
 
@@ -135,6 +176,10 @@ namespace OpenRA.Mods.Common.LoadScreens
 				graphicSettings.GLProfile = GLProfile.Automatic;
 
 			if (modData.FileSystemLoader is not IFileSystemExternalContent content)
+				return true;
+
+			// Without converted content (Launch.AllowMissingAssets, e.g. RL in CI): skip the content check.
+			if (Game.AllowMissingAssets)
 				return true;
 
 			return !content.InstallContentIfRequired(modData);

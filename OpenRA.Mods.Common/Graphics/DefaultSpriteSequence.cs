@@ -471,11 +471,16 @@ namespace OpenRA.Mods.Common.Graphics
 
 			Sprite depthSprite = null;
 			if (depthSpriteReservation != null)
-				depthSprite = cache.ResolveSprites(depthSpriteReservation.Value).First(s => s != null);
+				depthSprite = Game.AllowMissingAssets
+					? cache.ResolveSprites(depthSpriteReservation.Value).FirstOrDefault(s => s != null)
+					: cache.ResolveSprites(depthSpriteReservation.Value).First(s => s != null);
 
 			var allSprites = spritesToLoad.SelectMany(r =>
 			{
 				var resolved = cache.ResolveSprites(r.Token);
+				if (resolved.Length == 0 && Game.AllowMissingAssets)
+					return Array.Empty<Sprite>();
+
 				if (r.Frames != null)
 					resolved = r.Frames.Select(f => resolved[f]).ToArray();
 
@@ -499,6 +504,18 @@ namespace OpenRA.Mods.Common.Graphics
 					return new SpriteWithSecondaryData(sprite, depthSprite.Sheet, Rectangle.FromLTRB(cw - w, ch - h, cw + w, ch + h), depthSprite.Channel);
 				});
 			}).ToArray();
+
+			// Only with Launch.AllowMissingAssets (from OpenRA-RL): missing art gives empty sprite arrays, so create dummy
+			// sprites for downstream code. Otherwise missing art fails as before.
+			if (allSprites.Length == 0 && Game.AllowMissingAssets)
+			{
+				length ??= 1;
+				var dummySheet = new Sheet(SheetType.BGRA, new Size(1, 1));
+				var dummySprite = new Sprite(dummySheet, new Rectangle(0, 0, 1, 1), TextureChannel.RGBA);
+				sprites = Exts.MakeArray(length.Value, _ => dummySprite);
+				bounds = Rectangle.Empty;
+				return;
+			}
 
 			length ??= allSprites.Length - start;
 

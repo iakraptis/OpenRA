@@ -29,7 +29,7 @@ namespace OpenRA.Network
 		readonly int orderLatency;
 
 		public readonly int TickCount;
-		public readonly int FinalGameTick;
+		public int FinalGameTick { get; private set; }
 		public readonly bool IsValid;
 		public readonly Session LobbyInfo;
 		public readonly string Filename;
