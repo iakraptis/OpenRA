@@ -18,23 +18,30 @@ namespace OpenRA.Launcher.RL
 	/// <summary>
 	/// OpenRA.RL.exe: runs the game like OpenRA.exe, with the RL bridge added to the chosen mod.
 	/// Example: OpenRA.RL.exe Game.Mod=ra Game.Platform=Null Launch.Map=singles.oramap Launch.Bots=Multi1:rl-agent,Multi0:normal
-	/// The bridge (OpenRA.Mods.RL.dll) and its bot definition (common|rules/rl-bot.yaml, common|fluent/rl.ftl) are added
+	/// The bridge (OpenRA.Mods.RL.dll) and its bot definition (common|rules/rl-bot.yaml, or rl-bot-stock.yaml for the stock
+	/// mods; common|fluent/rl.ftl) are added
 	/// through Engine.ExtraAssemblies / Engine.ExtraRules / Engine.ExtraFluent; pass any of them to override the default.
 	/// </summary>
 	static class Program
 	{
-		static readonly (string Key, string Value)[] Defaults =
-		[
-			("Engine.ExtraAssemblies", "OpenRA.Mods.RL.dll"),
-			("Engine.ExtraRules", "common|rules/rl-bot.yaml"),
-			("Engine.ExtraFluent", "common|fluent/rl.ftl"),
-		];
+		// The stock mods spell their player actor `Player:`; ours (OpenSYW, OpenPW, OpenWBC) `player:`. Rule files merge
+		// actors by exact name, so the bot definition must match the mod's spelling.
+		static readonly string[] StockMods = ["ra", "cnc", "d2k", "ts"];
 
 		[STAThread]
 		static int Main(string[] args)
 		{
+			var mod = args.FirstOrDefault(a => a.StartsWith("Game.Mod=", StringComparison.Ordinal))?["Game.Mod=".Length..];
+			var botRules = StockMods.Contains(mod) ? "common|rules/rl-bot-stock.yaml" : "common|rules/rl-bot.yaml";
+			(string Key, string Value)[] defaults =
+			[
+				("Engine.ExtraAssemblies", "OpenRA.Mods.RL.dll"),
+				("Engine.ExtraRules", botRules),
+				("Engine.ExtraFluent", "common|fluent/rl.ftl"),
+			];
+
 			var all = new List<string>(args);
-			foreach (var (key, value) in Defaults)
+			foreach (var (key, value) in defaults)
 				if (!args.Any(a => a.StartsWith(key + "=", StringComparison.Ordinal)))
 					all.Add($"{key}={value}");
 

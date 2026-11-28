@@ -1,8 +1,10 @@
+# The RL bridge's bot for mods that spell their player actor `player:` (OpenSYW, OpenPW, OpenWBC). Rule files merge
+# actors by exact name, so this must match the mod's spelling; the stock mods use rl-bot-stock.yaml.
 # The RL bridge's bot (OpenRA.Mods.RL, from OpenRA-RL yxc20089/OpenRA@9b271c1). No mod lists this file:
 # the RL launcher (OpenRA.RL.exe) adds it to the chosen mod with Engine.ExtraRules, together with
 # Engine.ExtraAssemblies=OpenRA.Mods.RL.dll and Engine.ExtraFluent=common|fluent/rl.ftl.
 # Use it with Launch.Bots, e.g. Launch.Bots=Multi1:rl-agent,Multi0:<the mod's AI type>.
-Player:
+player:
 	ExternalBotBridge@RLAGENT:
 		Name: bot-rl-agent.name
 		Type: rl-agent

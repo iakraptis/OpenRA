@@ -266,6 +266,15 @@ Part 2 (next):
 - [ ] Their Python test suite and `scripted_bot.py` against `OpenRA.RL.exe`.
 
 5b. Each mod's own mechanics
+- Probe 2026-11-28 (`tools/rl_probe.py`, OpenPW `2-one-vs-one`, agent = Tyrano vs OpenPW's `medium` AI, real content,
+  seed 1): **works as is**: connection (7 s), observation (units, buildings, berries as cash, available production, map,
+  9-channel spatial map), training a worker, researching upgrades, moving units, FastAdvance at ~2,700 ticks/s; the same
+  seed gives the same game. **Missing**: building structures (OpenPW workers build at a cell; the bridge only has
+  Red Alert's build-then-place), gathering berries (`harvest` uses Red Alert's harvester trait, so workers stay idle and
+  the economy stalls), population, levels, spells.
+- [x] The bot definition must match the mod's spelling of its player actor (rule files merge actors by exact name):
+      `common|rules/rl-bot.yaml` uses `player:` (OpenSYW, OpenPW, OpenWBC), `rl-bot-stock.yaml` uses `Player:` (ra, cnc,
+      d2k, ts); `OpenRA.RL.exe` picks by `Game.Mod`.
 - [ ] Trait interfaces `IRLObservationContributor` / `IRLActionHandler`; a generic `extra` field in the proto.
 - [ ] Utility command `--rl-game-data`: actors, costs, prerequisites, weapons as JSON (replaces `game_data.py`).
 - [ ] OpenPW first: berries, population, levels, spells.
