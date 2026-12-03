@@ -149,6 +149,8 @@ namespace OpenRA.Mods.Common.Widgets
 
 			resourceRenderers = world.WorldActor.TraitsImplementing<IResourceRenderer>().ToArray();
 			worldRenderer.Viewport.ViewportTick += UpdateCameraTick;
+
+			initialMousePosition = Viewport.LastMousePos;
 		}
 
 		public override void Initialize(WidgetArgs args)
@@ -183,6 +185,14 @@ namespace OpenRA.Mods.Common.Widgets
 
 		long lastScrollTime = 0;
 
+		// Viewport.LastMousePos starts at (0,0), the window's top-left corner, and only changes when the mouse moves.
+		// Edge scrolling read that as "cursor in the top-left corner" and scrolled the camera there from the first tick
+		// until the mouse moved; likewise if the pointer was left on an edge by the previous screen. So no edge scrolling
+		// until the cursor has moved since this viewport was created. (Guarding on the last mouse-move time doesn't work:
+		// SDL can report a move at start-up while the position stays at the corner.) Fix from the OpenPW-RU fork.
+		readonly int2 initialMousePosition;
+		bool mousePositionChanged;
+
 		public void UpdateCameraTick()
 		{
 			if (IsJoystickScrolling)
@@ -196,7 +206,8 @@ namespace OpenRA.Mods.Common.Widgets
 			else if (!isStandardScrolling)
 			{
 				edgeDirections = ScrollDirection.None;
-				if (Game.Settings.Game.ViewportEdgeScroll && Game.Renderer.WindowHasInputFocus)
+				mousePositionChanged |= Viewport.LastMousePos != initialMousePosition;
+				if (mousePositionChanged && Game.Settings.Game.ViewportEdgeScroll && Game.Renderer.WindowHasInputFocus)
 					edgeDirections = CheckForDirections();
 
 				if (Ui.KeyboardFocusWidget != null)
