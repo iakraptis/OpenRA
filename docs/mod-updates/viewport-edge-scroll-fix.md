@@ -11,8 +11,8 @@ until it reaches the map's top-left corner (often black, unexplored). Edge scrol
 
 ## The fix
 
-Engine commit **`c544bb8307000ad8d9c5e4ae5647cba2297ab933`** on `iakraptis/OpenRA` (branch `headless-rl`, the line
-both mods follow). Edge scrolling now waits until the cursor has moved. No mod code changes are needed, and neither
+Engine tag **`jmods-20261205`** on `iakraptis/OpenRA` (commit `c544bb8307`, branch `main`, the line both mods
+follow). Edge scrolling now waits until the cursor has moved. No mod code changes are needed, and neither
 mod has a workaround to remove (checked: the `Viewport.LastMousePos` uses in both mods are building placement,
 unrelated).
 
@@ -24,8 +24,9 @@ verdicts as before, headless.
 
 Follow the repo's own rules (branch, no push, the user merges, plain-language report).
 
-1. In `mod.config`: `ENGINE_VERSION="c544bb8307000ad8d9c5e4ae5647cba2297ab933"` (`AUTOMATIC_ENGINE_SOURCE` already
-   points at `iakraptis/OpenRA`). Then `./make.cmd all`.
+1. In `mod.config`: `ENGINE_VERSION="jmods-20261205"` (`AUTOMATIC_ENGINE_SOURCE` already points at
+   `iakraptis/OpenRA`). Then `./make.cmd all`. Engine versions are tags `jmods-YYYYMMDD` on `main`; a tag is never
+   moved, so a pin always gets the same code.
 2. What else the bump brings:
    - **OpenPW** (from `a539bcd`): seeded games, `Launch.Seed` and the runner's `--seed/--repeat` (see
      `headless-tests.md`); nothing that changes normal play.
