@@ -5,8 +5,7 @@ measurements: `../../plan.md` (Phases 1–3).
 
 ## What the engine now offers
 
-On the fork's branch `headless-rl` (= `netframe` + the headless work; give the mod the commit hash the user
-publishes):
+In engine tag `jmods-20261205` and later (`iakraptis/OpenRA`, branch `main`; set `ENGINE_VERSION` to the tag):
 
 - `Game.Platform=Null`: the game with no window, GPU or audio. Tests behave as windowed (same verdicts on every
   OpenPW and OpenSYW map, replays in sync).
@@ -24,7 +23,7 @@ publishes):
 
 Follow the repo's own rules (branch, no push, the user merges, report what wasn't checked).
 
-1. **Engine.** Set `ENGINE_VERSION` in `mod.config` to the commit hash the user gives you (on `iakraptis/OpenRA`), then
+1. **Engine.** Set `ENGINE_VERSION` in `mod.config` to the engine tag (`jmods-20261205` or later), then
    `./make.cmd all`. It includes `jmods` (movement fix) and `netframe` (NetFrameInterval per game speed, default 3 as
    before) underneath. **OpenWBC** is still on `release-20250330`: do the bleed update (`OpenWBC.md`) first.
 2. **testlib.lua.** After the line that prints the result, report it to the engine. In every test map's
